@@ -1,13 +1,13 @@
 {
  "shop": "https://www.outlet46.de",
  "shop_name": "Outlet46",
- "last_run": "2026-11-28T11:37:00+00:00",
- "last_change": "2026-11-28T11:37:00+00:00",
- "products": 4315,
- "variants": 4315,
- "last_run_events": 25,
+ "last_run": "2026-11-28T19:06:46+00:00",
+ "last_change": "2026-11-28T19:06:46+00:00",
+ "products": 4273,
+ "variants": 4273,
+ "last_run_events": 160,
  "started": "2026-11-20T11:01:50+00:00",
- "run_seconds": 232,
+ "run_seconds": 146,
  "categories": {
   "damen-bekleidung": {
    "label": "Damenbekleidung",
@@ -15,7 +15,7 @@
   },
   "herren-bekleidung": {
    "label": "Herrenbekleidung",
-   "seen": 847
+   "seen": 845
   },
   "damen-schuhe": {
    "label": "Damenschuhe",
@@ -35,19 +35,19 @@
   },
   "accessoires-guenstig": {
    "label": "Accessoires",
-   "seen": 1095
+   "seen": 1092
   },
   "home-living": {
    "label": "Home & Living",
-   "seen": 912
+   "seen": 909
   },
   "grosser-einzelstuecke-letzte-groessen-sale": {
    "label": "Einzelstücke & letzte Größen",
-   "seen": 1096
+   "seen": 1087
   },
   "a": {
    "label": "Weitere Angebote",
-   "seen": 3167
+   "seen": 3155
   }
  }
 }
