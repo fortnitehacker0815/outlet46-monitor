@@ -1,13 +1,13 @@
 {
  "shop": "https://www.outlet46.de",
  "shop_name": "Outlet46",
- "last_run": "2026-11-29T16:53:47+00:00",
- "last_change": "2026-11-29T16:53:47+00:00",
- "products": 4251,
- "variants": 4251,
- "last_run_events": 208,
+ "last_run": "2026-11-29T23:03:44+00:00",
+ "last_change": "2026-11-29T23:03:44+00:00",
+ "products": 4197,
+ "variants": 4197,
+ "last_run_events": 56,
  "started": "2026-11-20T11:01:50+00:00",
- "run_seconds": 480,
+ "run_seconds": 147,
  "categories": {
   "damen-bekleidung": {
    "label": "Damenbekleidung",
@@ -19,11 +19,11 @@
   },
   "damen-schuhe": {
    "label": "Damenschuhe",
-   "seen": 157
+   "seen": 155
   },
   "herrenschuhe-guenstig-kaufen": {
    "label": "Herrenschuhe",
-   "seen": 53
+   "seen": 51
   },
   "kinder": {
    "label": "Kinder",
