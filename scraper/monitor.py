@@ -157,40 +157,53 @@ def parse_cards(page: str) -> list[dict]:
     return items
 
 
+def fetch_category(slug: str) -> tuple[list[dict], str | None, int | None, int]:
+    """Alle Karten einer Kategorie (seitenweise). Gibt (karten, label, erwartet, seiten) zurück."""
+    label, expected, page_no, cards_all = None, None, 1, []
+    while page_no <= 120:  # Sicherheitsbremse
+        page = http_get(f"{SHOP}/{slug}/?items={PAGE_SIZE}&page={page_no}")
+        if page_no == 1:
+            m = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+            h1 = clean(m.group(1)) if m else slug
+            m_cnt = re.search(r"\((\d+)\)\s*$", h1)
+            expected = int(m_cnt.group(1)) if m_cnt else None
+            label = CATEGORY_LABEL_OVERRIDE.get(slug, re.sub(r"\s*\(\d+\)\s*$", "", h1).rstrip("!").strip())
+        cards = parse_cards(page)
+        if not cards:
+            break
+        cards_all += cards
+        if f"page={page_no + 1}" not in page:
+            break
+        page_no += 1
+        time.sleep(REQUEST_PAUSE)
+    return cards_all, label, expected, page_no
+
+
 def fetch_catalog() -> tuple[dict[str, dict], dict]:
     catalog: dict[str, dict] = {}
     stats: dict[str, dict] = {}
     for slug in discover_categories():
-        label, expected, seen, page_no = None, None, 0, 1
-        while page_no <= 120:  # Sicherheitsbremse
-            url = f"{SHOP}/{slug}/?items={PAGE_SIZE}&page={page_no}"
-            page = http_get(url)
-            if page_no == 1:
-                m = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
-                h1 = clean(m.group(1)) if m else slug
-                m_cnt = re.search(r"\((\d+)\)\s*$", h1)
-                expected = int(m_cnt.group(1)) if m_cnt else None
-                label = CATEGORY_LABEL_OVERRIDE.get(slug, re.sub(r"\s*\(\d+\)\s*$", "", h1).rstrip("!").strip())
-            cards = parse_cards(page)
-            if not cards:
+        # Bis zu 3 Versuche: Der Shop liefert gelegentlich nur einen Teil der Seiten.
+        for attempt in range(3):
+            cards, label, expected, pages = fetch_category(slug)
+            seen = len(cards)
+            complete = not (expected and expected >= 50 and seen < 0.85 * expected)
+            print(f"  {slug}: {seen} Karten" + (f" (Shop nennt {expected})" if expected else "")
+                  + ("" if complete else f" – unvollständig, Versuch {attempt + 1}/3"), flush=True)
+            if complete:
                 break
-            seen += len(cards)
-            for it in cards:
-                if it["id"] not in catalog:
-                    it["type"] = label
-                    it["tags"] = []
-                    catalog[it["id"]] = it
-                if slug == LAST_SIZES_CAT and "Letzte Größen" not in catalog[it["id"]]["tags"]:
-                    catalog[it["id"]]["tags"].append("Letzte Größen")
-            if f"page={page_no + 1}" not in page:
-                break
-            page_no += 1
-            time.sleep(REQUEST_PAUSE)
-        stats[slug] = {"label": label, "expected": expected, "seen": seen, "pages": page_no}
-        print(f"  {slug}: {seen} Karten" + (f" (Shop nennt {expected})" if expected else ""), flush=True)
-        # Unvollständiger Abruf? Dann lieber abbrechen als falsche "entfernt"-Meldungen.
-        if expected and expected >= 50 and seen < 0.85 * expected:
+            time.sleep(60 * (attempt + 1))
+        else:
+            # Unvollständig trotz Wiederholung → lieber abbrechen als falsche "entfernt"-Meldungen.
             raise RuntimeError(f"Kategorie {slug}: nur {seen} von {expected} Artikeln geladen – Abbruch.")
+        for it in cards:
+            if it["id"] not in catalog:
+                it["type"] = label
+                it["tags"] = []
+                catalog[it["id"]] = it
+            if slug == LAST_SIZES_CAT and "Letzte Größen" not in catalog[it["id"]]["tags"]:
+                catalog[it["id"]]["tags"].append("Letzte Größen")
+        stats[slug] = {"label": label, "expected": expected, "seen": seen, "pages": pages}
         time.sleep(REQUEST_PAUSE)
     return catalog, stats
 
