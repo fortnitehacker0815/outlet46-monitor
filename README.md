@@ -1,6 +1,6 @@
 # Outlet46 Monitor
 
-Überwacht den kompletten Katalog von **outlet46.de** (rund 4.400 Artikel) **alle 30 Minuten** und meldet:
+Überwacht den kompletten Katalog von **outlet46.de** (rund 4.000 Artikel) **alle 30 Minuten** und meldet:
 
 | Ereignis | Bedeutung | Push standardmäßig |
 |---|---|---|
@@ -11,13 +11,16 @@
 | 🗑️ Nicht mehr gelistet | Ausverkauft oder entfernt | – (nur Dashboard) |
 | 🏷️ UVP geändert | Streichpreis geändert, Preis gleich | – (nur Dashboard) |
 
-**So funktioniert es:** Eine GitHub Action ruft alle 30 Minuten die 10 Hauptkategorien des Shops ab
-(100 Artikel pro Seite, also etwa 95 Seitenaufrufe mit Pausen dazwischen; das ist schonend für den Shop).
-Danach vergleicht sie mit dem letzten Stand und speichert die Ergebnisse in `docs/data/`.
-GitHub Pages zeigt das Dashboard (`docs/index.html`) an.
+**So funktioniert es (seit Dezember 2026):** Outlet46 zeigt auf Kategorieseiten nur noch 12 Artikel
+pro Seite. Den ganzen Katalog darüber abzurufen, wäre zu viel. Der Monitor kombiniert deshalb drei Quellen:
 
-Ein Lauf dauert ca. 3 Minuten (bei langsamem Shop bis zu 10). Der Monitor läuft
-alle 30 Minuten.
+1. **Sitemap** (2 Abrufe): vollständige Liste aller gelisteten Artikel. Daraus ergibt sich, was neu ist und was verschwunden ist.
+2. **Neueste Seiten** (erste 3 Seiten jeder Kategorie, ca. 30 Abrufe): Neue Artikel stehen dort oben,
+   mit Preis, UVP, Marke und Größen. So werden Neuheiten sofort erkannt, auch bevor sie in der Sitemap stehen.
+3. **Produktseiten reihum** (200 pro Lauf, einstellbar über die Variable `PRODUCT_BUDGET`): Sie aktualisieren Preise
+   und Verfügbarkeit aller übrigen Artikel. Jeder Artikel wird etwa alle 20 Läufe geprüft, also gut zweimal täglich.
+
+Ein Lauf dauert ca. 3–5 Minuten. Gestartet wird er alle 30 Minuten über cron-job.org, der GitHub-Zeitplan dient als Reserve.
 
 ---
 
@@ -57,14 +60,14 @@ helfen `MIN_DISCOUNT_PCT` und `MIN_PRICE_CHANGE_PCT`. Im Dashboard erscheint tro
 - **Top-Rabatte:** Sortiert nach Ersparnis gegenüber UVP, mit Kategorie-Filter.
 - **Günstigste:** Der billigste Artikel steht oben, ebenfalls mit Kategorie-Filter.
 - **Alle Produkte:** Sortierbare Tabelle mit Suche nach Artikel, Marke oder Größe.
-- Ein Klick auf einen Artikel zeigt verfügbare Größen, Preisverlauf und den Link zum Shop.
+- Ein Klick auf einen Artikel öffnet direkt die Produktseite im Shop. Nicht verfügbare Artikel werden ausgeblendet.
 
 ## Technische Hinweise
-- Der Monitor hält sich an die robots.txt des Shops. Er liest nur normale Kategorieseiten,
-  nutzt keine interne Schnittstelle und keine Suche oder Filter.
-- **Schutz vor Fehlalarmen:** Der Monitor vergleicht pro Kategorie die geladene Artikelzahl
-  mit der Zahl, die der Shop selbst anzeigt. Fehlen über 15 %, bricht er ab, ohne etwas zu melden.
-  Dasselbe passiert, wenn insgesamt plötzlich über 20 % fehlen.
+- Der Monitor hält sich an die robots.txt des Shops. Er liest nur die Sitemap, normale Kategorie- und
+  Produktseiten, nutzt keine interne Schnittstelle und keine Suche oder Filter.
+- **Schutz vor Fehlalarmen:** Ist die Sitemap unvollständig (unter der Hälfte des bisherigen Bestands) oder
+  liefern zu viele Produktseiten Fehler, bricht der Lauf ab, ohne etwas zu melden.
+  Dasselbe passiert, wenn insgesamt plötzlich über 20 % der Artikel fehlen.
 - **Flacker-Schutz:** Ein Artikel gilt erst als „nicht mehr gelistet“, wenn er zwei Läufe hintereinander fehlt.
   So lösen kurz reservierte Artikel oder eine verschobene Seitenaufteilung keine falschen „Wieder da“-Meldungen aus.
 - Artikel mit 0,00 € (Datenfehler im Shop) werden ignoriert.

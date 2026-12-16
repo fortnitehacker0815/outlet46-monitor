@@ -26,6 +26,7 @@ jobs:
       - name: Katalog prüfen
         env:
           NOTIFY_TYPES: ${{ vars.NOTIFY_TYPES }}
+          PRODUCT_BUDGET: ${{ vars.PRODUCT_BUDGET }}
           MIN_PRICE_CHANGE_PCT: ${{ vars.MIN_PRICE_CHANGE_PCT }}
           MIN_DISCOUNT_PCT: ${{ vars.MIN_DISCOUNT_PCT }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

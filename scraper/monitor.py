@@ -50,6 +50,10 @@ MAX_EVENTS = 8000
 MAX_HISTORY = 60
 MISSING_RUNS = 2             # so oft hintereinander fehlen, bis "nicht mehr gelistet"
 PAGE_SIZE = 100
+HEAD_PAGES = 3               # neueste Seiten je Kategorie (12 Artikel pro Seite)
+PRODUCT_BUDGET = int(os.environ.get("PRODUCT_BUDGET") or "200")  # Produktseiten pro Lauf
+PRODUCT_PAUSE = 0.4          # Sekunden zwischen Produktseiten
+SCHEMA = 2                   # Datenstand-Version (2 = Sitemap + neueste Seiten + Produktseiten)
 REQUEST_PAUSE = 1.0          # Sekunden zwischen Abrufen (schonend)
 USER_AGENT = "Mozilla/5.0 (compatible; shop-price-monitor/1.0)"
 
@@ -206,6 +210,152 @@ def fetch_catalog() -> tuple[dict[str, dict], dict]:
         stats[slug] = {"label": label, "expected": expected, "seen": seen, "pages": pages}
         time.sleep(REQUEST_PAUSE)
     return catalog, stats
+
+
+def fetch_sitemap() -> dict[str, dict]:
+    """Alle deutschsprachigen Artikel aus der Sitemap: ID → {url, image}."""
+    out: dict[str, dict] = {}
+    index = http_get(f"{SHOP}/sitemap.xml")
+    for loc in re.findall(r"<loc>([^<]*Sitemap_item[^<]*)</loc>", index):
+        xml = http_get(loc)
+        for block in re.findall(r"<url>(.*?)</url>", xml, re.S):
+            m = re.search(r"<loc>(https://www\.outlet46\.de/[^<]+/a-(\d+)/)</loc>", block)
+            if not m or re.search(r"\.de/(en|fr|it|es)/", m.group(1)):
+                continue
+            img = re.search(r"<image:loc>([^<]+)</image:loc>", block)
+            out[m.group(2)] = {"url": html.unescape(m.group(1)),
+                               "image": img.group(1).replace("/full/", "/preview/") if img else None}
+    return out
+
+
+def fetch_heads() -> tuple[dict[str, dict], dict]:
+    """Die neuesten Artikel: erste HEAD_PAGES Seiten jeder Kategorie (mit Preis, UVP, Größen)."""
+    cards: dict[str, dict] = {}
+    stats: dict[str, dict] = {}
+    for slug in discover_categories():
+        label, seen = None, 0
+        for page_no in range(1, HEAD_PAGES + 1):
+            try:
+                page = http_get(f"{SHOP}/{slug}/?page={page_no}")
+            except RuntimeError as e:
+                print(f"  Hinweis: {slug} Seite {page_no} nicht ladbar ({e})", file=sys.stderr)
+                break
+            if page_no == 1:
+                m = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+                h1 = clean(m.group(1)) if m else slug
+                label = CATEGORY_LABEL_OVERRIDE.get(slug, re.sub(r"\s*\(\d+\)\s*$", "", h1).rstrip("!").strip())
+            got = parse_cards(page)
+            seen += len(got)
+            for it in got:
+                if it["id"] not in cards:
+                    it["type"], it["tags"] = label, []
+                    cards[it["id"]] = it
+                if slug == LAST_SIZES_CAT and "Letzte Größen" not in cards[it["id"]]["tags"]:
+                    cards[it["id"]]["tags"].append("Letzte Größen")
+            if not got or f"page={page_no + 1}" not in page:
+                break
+            time.sleep(REQUEST_PAUSE)
+        stats[slug] = {"label": label, "seen": seen}
+    return cards, stats
+
+
+def fetch_product(url: str):
+    """Produktseite lesen. Gibt dict zurück, "gone" (404/nicht verfügbar) oder None (Fehler)."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "de-DE"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            page = r.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        return "gone" if e.code in (404, 410) else None
+    except Exception:  # noqa: BLE001
+        return None
+    data = None
+    for m in re.finditer(r'<script type="application/ld\+json">(.*?)</script>', page, re.S):
+        if '"Product"' in m.group(1):
+            try:
+                data = json.loads(m.group(1))
+            except json.JSONDecodeError:
+                pass
+            break
+    if not data:
+        return None
+    offer = data.get("offers") or {}
+    if isinstance(offer, list):
+        offer = offer[0] if offer else {}
+    if "InStock" not in str(offer.get("availability", "InStock")):
+        return "gone"
+    try:
+        price = round(float(offer.get("price")) * 100)
+    except (TypeError, ValueError):
+        return None
+    if not price:
+        return "gone"
+    m_uvp = re.search(r"UVP[^0-9]{0,200}?(\d{1,3}(?:\.\d{3})*,\d{2})", page)
+    rrp = to_cents(m_uvp.group(1)) if m_uvp else None
+    if rrp is not None and rrp <= price:
+        rrp = None
+    brand = data.get("brand") or {}
+    vendor = (brand.get("name") if isinstance(brand, dict) else str(brand)) or ""
+    if re.match(r"^(O46\w*\s*\(MB\d+\)|Mystery Brand\s*\d*)$", vendor, re.I):
+        vendor = "Outlet46 No-Name"
+    img = data.get("image")
+    if isinstance(img, list):
+        img = img[0] if img else None
+    return {"title": html.unescape(data.get("name") or ""), "vendor": vendor,
+            "type": html.unescape(data.get("category") or "") or None,
+            "price": price, "compare_at": rrp,
+            "image": img.replace("/middle/", "/preview/") if isinstance(img, str) else None}
+
+
+def build_catalog(old_items: dict, checked: dict, now: str, full: bool) -> tuple[dict, dict]:
+    """Setzt den aktuellen Katalog aus Sitemap, neuesten Seiten und Produktseiten zusammen."""
+    sitemap = fetch_sitemap()
+    if len(sitemap) < 500 or (old_items and len(sitemap) < 0.5 * len(old_items)):
+        raise RuntimeError(f"Sitemap unvollständig ({len(sitemap)} Artikel) – Abbruch.")
+    heads, cat_stats = fetch_heads()
+    current: dict[str, dict] = {}
+    for aid, card in heads.items():               # frisch von den Kategorieseiten
+        current[aid] = card
+        checked[aid] = now
+    for aid, sm in sitemap.items():               # bekannte Artikel aus der Sitemap übernehmen
+        if aid not in current and aid in old_items:
+            current[aid] = {**old_items[aid], "url": sm["url"]}
+    # Produktseiten: zuerst neue (nur in der Sitemap), dann die am längsten nicht geprüften
+    new_ids = [a for a in sitemap if a not in current]
+    stale = sorted((a for a in current if a not in heads), key=lambda a: checked.get(a, ""))
+    budget = len(new_ids) + len(stale) if full else PRODUCT_BUDGET
+    queue = (new_ids + stale)[:budget]
+    fetched = gone = failed = 0
+    for i, aid in enumerate(queue):
+        url = sitemap.get(aid, {}).get("url") or current.get(aid, {}).get("url")
+        res = fetch_product(url)
+        if res is None:
+            failed += 1
+        elif res == "gone":
+            gone += 1
+            current.pop(aid, None)
+            checked[aid] = now
+        else:
+            base = current.get(aid) or {"id": aid, "url": url, "sizes": [], "tags": []}
+            current[aid] = {**base, **{k: v for k, v in res.items() if v is not None or k == "compare_at"},
+                            "id": aid, "url": url,
+                            "image": base.get("image") or res.get("image") or sitemap.get(aid, {}).get("image")}
+            current[aid].setdefault("type", res.get("type") or "Weitere Angebote")
+            checked[aid] = now
+            fetched += 1
+        if full and (i + 1) % 250 == 0:
+            print(f"  … {i + 1}/{len(queue)} Produktseiten", flush=True)
+        time.sleep(PRODUCT_PAUSE)
+        if failed > 50 and failed > fetched:  # Shop antwortet nicht vernünftig
+            raise RuntimeError(f"Zu viele fehlerhafte Produktseiten ({failed}) – Abbruch.")
+    # Artikel, die weder in der Sitemap noch auf den neuesten Seiten stehen → fehlen
+    for aid in list(current):
+        if aid not in sitemap and aid not in heads:
+            current.pop(aid)
+    stats = {"sitemap": len(sitemap), "heads": len(heads), "product_pages": len(queue),
+             "product_ok": fetched, "product_gone": gone, "product_failed": failed,
+             "new_waiting": max(0, len(new_ids) - len(queue)), "categories": cat_stats}
+    return current, stats
 
 
 # --------------------------------------------------------------------------- #
@@ -436,17 +586,26 @@ def main() -> int:
     t0 = time.time()
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
-    current, stats = fetch_catalog()
-    if not current:
-        print("Leerer Katalog erhalten – Abbruch, Stand bleibt unverändert.", file=sys.stderr)
-        return 1
-
     state = load_json(STATE_FILE, {})
+    if state.get("schema") != SCHEMA:
+        # Neuer Datenstand (Shop-Umbau): frisch anfangen, ohne Meldungs-Flut
+        print("Neuer Ausgangsstand (Schema 2): alle Artikel werden einmal komplett erfasst.")
+        state = {"history": state.get("history", {})}
     old_items: dict = state.get("items", {})
     history: dict = state.get("history", {})
     first_seen: dict = state.get("first_seen", {})
     gone: dict = state.get("gone", {})
+    checked: dict = state.get("checked", {})
     baseline = not old_items
+
+    try:
+        current, stats = build_catalog(old_items, checked, now, full=baseline)
+    except RuntimeError as e:
+        print(f"Abbruch: {e}", file=sys.stderr)
+        return 1
+    if not current:
+        print("Leerer Katalog erhalten – Abbruch, Stand bleibt unverändert.", file=sys.stderr)
+        return 1
 
     if old_items and len(current) < 0.8 * len(old_items):
         print(f"Nur {len(current)} von {len(old_items)} Artikeln geladen – Abbruch.", file=sys.stderr)
@@ -505,8 +664,10 @@ def main() -> int:
                         "history": history.get(vid, [])})
     catalog.sort(key=lambda x: x["title"].lower())
 
-    state = {"items": current, "history": history, "first_seen": first_seen, "gone": gone,
-             "pending_missing": pending}
+    for aid in [a for a in checked if a not in current and a not in pending]:
+        checked.pop(aid)
+    state = {"schema": SCHEMA, "items": current, "history": history, "first_seen": first_seen,
+             "gone": gone, "pending_missing": pending, "checked": checked}
     STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, separators=(",", ":")), "utf-8")
     CATALOG_FILE.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), "utf-8")
     EVENTS_FILE.write_text(json.dumps(all_events, ensure_ascii=False, separators=(",", ":")), "utf-8")
@@ -517,12 +678,16 @@ def main() -> int:
         "products": len(current), "variants": len(current),
         "last_run_events": len(events), "started": meta.get("started", now),
         "run_seconds": round(time.time() - t0),
-        "categories": {k: {"label": v["label"], "seen": v["seen"]} for k, v in stats.items()},
+        "sources": {k: v for k, v in stats.items() if k != "categories"},
+        "categories": stats.get("categories", {}),
     })
     META_FILE.write_text(json.dumps(meta, ensure_ascii=False, indent=1), "utf-8")
 
     if pending:
         print(f"  {len(pending)} Artikel fehlen erstmals – werden erst beim nächsten Fehlen gemeldet")
+    print(f"  Quellen: Sitemap {stats['sitemap']}, neueste Seiten {stats['heads']}, Produktseiten "
+          f"{stats['product_ok']} ok / {stats['product_gone']} weg / {stats['product_failed']} Fehler"
+          + (f", {stats['new_waiting']} neue warten" if stats['new_waiting'] else ""))
     print(f"{now}: {len(current)} Artikel ({fetched} geladen), {len(events)} Änderungen"
           f"{' (Basislauf)' if baseline else ''}, {meta['run_seconds']} s")
     for e in events[:50]:
