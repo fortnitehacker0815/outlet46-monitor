@@ -1,13 +1,13 @@
 {
  "shop": "https://www.outlet46.de",
  "shop_name": "Outlet46",
- "last_run": "2026-12-18T11:00:49+00:00",
- "last_change": "2026-12-18T11:00:49+00:00",
- "products": 4017,
- "variants": 4017,
- "last_run_events": 4,
+ "last_run": "2026-12-18T11:06:56+00:00",
+ "last_change": "2026-12-18T11:06:56+00:00",
+ "products": 4018,
+ "variants": 4018,
+ "last_run_events": 1,
  "started": "2026-11-20T11:01:50+00:00",
- "run_seconds": 336,
+ "run_seconds": 323,
  "categories": {
   "damen-bekleidung": {
    "label": "Damenbekleidung",
@@ -35,7 +35,7 @@
   },
   "accessoires-guenstig": {
    "label": "Accessoires",
-   "seen": 35
+   "seen": 36
   },
   "home-living": {
    "label": "Home & Living",
@@ -54,8 +54,8 @@
   "sitemap": 4004,
   "heads": 281,
   "product_pages": 200,
-  "product_ok": 194,
-  "product_gone": 6,
+  "product_ok": 198,
+  "product_gone": 2,
   "product_failed": 0,
   "new_waiting": 0
  }
