@@ -1,13 +1,13 @@
 {
  "shop": "https://www.outlet46.de",
  "shop_name": "Outlet46",
- "last_run": "2026-12-22T16:00:53+00:00",
+ "last_run": "2026-12-22T16:30:44+00:00",
  "last_change": "2026-12-22T16:00:53+00:00",
  "products": 3809,
  "variants": 3809,
- "last_run_events": 2,
+ "last_run_events": 0,
  "started": "2026-11-20T11:01:50+00:00",
- "run_seconds": 223,
+ "run_seconds": 231,
  "categories": {
   "damen-bekleidung": {
    "label": "Damenbekleidung",
@@ -43,7 +43,7 @@
   },
   "grosser-einzelstuecke-letzte-groessen-sale": {
    "label": "Einzelstücke & letzte Größen",
-   "seen": 36
+   "seen": 24
   },
   "a": {
    "label": "Weitere Angebote",
@@ -52,10 +52,10 @@
  },
  "sources": {
   "sitemap": 3760,
-  "heads": 287,
+  "heads": 276,
   "product_pages": 200,
-  "product_ok": 194,
-  "product_gone": 6,
+  "product_ok": 196,
+  "product_gone": 4,
   "product_failed": 0,
   "new_waiting": 0
  }
