@@ -1,13 +1,13 @@
 {
  "shop": "https://www.outlet46.de",
  "shop_name": "Outlet46",
- "last_run": "2026-12-27T01:30:40+00:00",
- "last_change": "2026-12-27T01:30:40+00:00",
- "products": 3544,
- "variants": 3544,
- "last_run_events": 26,
+ "last_run": "2026-12-27T02:00:51+00:00",
+ "last_change": "2026-12-27T02:00:51+00:00",
+ "products": 3438,
+ "variants": 3438,
+ "last_run_events": 106,
  "started": "2026-11-20T11:01:50+00:00",
- "run_seconds": 222,
+ "run_seconds": 255,
  "categories": {
   "damen-bekleidung": {
    "label": "Damenbekleidung",
@@ -52,10 +52,10 @@
  },
  "sources": {
   "sitemap": 3427,
-  "heads": 265,
+  "heads": 268,
   "product_pages": 200,
-  "product_ok": 197,
-  "product_gone": 3,
+  "product_ok": 196,
+  "product_gone": 4,
   "product_failed": 0,
   "new_waiting": 0
  }
